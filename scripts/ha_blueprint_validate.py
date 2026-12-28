@@ -11,6 +11,8 @@ import sys
 from pathlib import Path
 from urllib.parse import urlparse
 
+from packaging.version import Version
+
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util.yaml import YamlTypeError, extract_inputs
 from homeassistant.util.yaml.loader import load_yaml_dict
@@ -64,13 +66,13 @@ def _optional_string(value: object, label: str) -> None:
         raise ValueError(f"{label} must be a string")
 
 
-def _parse_version(version: str) -> tuple[int, int, int]:
+def _parse_version(version: str) -> Version:
     if not VERSION_RE.match(version):
         raise ValueError(
             "blueprint.homeassistant.min_version must be formatted as "
             "{major}.{minor}.{patch}"
         )
-    return tuple(int(part) for part in version.split("."))
+    return Version(version)
 
 
 def _validate_url(value: str, label: str) -> None:
@@ -152,7 +154,7 @@ def validate_blueprint(path: Path) -> tuple[str, str]:
             min_version = _parse_version(
                 _require_string(min_version_value, "blueprint.homeassistant.min_version")
             )
-            current_version = _parse_version(package_version("homeassistant"))
+            current_version = Version(package_version("homeassistant"))
             if current_version < min_version:
                 raise HomeAssistantError(
                     f"Requires at least Home Assistant {min_version_value}"
