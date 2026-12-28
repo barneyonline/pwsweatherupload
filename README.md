@@ -92,3 +92,22 @@ script before running.
 ## Credits
 * [David Defreest House](https://github.com/OurColonial) for sharing PWS Weather API spec in the [WeatherLink-to-PWSweather](https://github.com/OurColonial/WeatherLink-to-PWSweather) script
 * [Dirk van Donkelaar](https://community.home-assistant.io/u/dvandonkelaar/summary) for providing baseline blueprint structure as part of the [WUnderground data uploader blueprint](https://community.home-assistant.io/t/wunderground-data-uploader/330332)
+
+## Upload timing
+
+- **Trigger Entities** still sends on changes. For scheduled-only uploads, leave
+  this list empty and set **Periodic upload interval**. A value of 5 sends on
+  five-minute UTC boundaries. Zero disables periodic uploads.
+- **Minimum Upload Interval** limits new observations from either trigger.
+  When a watched entity changes during cooldown, a minute check sends the
+  latest readings once eligible. This can take up to another minute. The
+  default clock is the last automation attempt, including a failed attempt.
+- To base the cooldown on HTTP success instead, create a dedicated Home
+  Assistant date and time helper with both date and time enabled, and select
+  **Last successful upload**. Accepted and unconfirmed 2xx responses update it.
+  Explicit rejections do not. Leave it blank to retain attempt-based limits.
+- **Additional attempts** defaults to zero. Up to three retries reuse the same
+  observation and timestamp after 5, 10 and 20 seconds for missing responses,
+  HTTP 408 or 5xx. A timeout can mean the server already received the upload.
+  A 401, 403, 429 or application rejection in a 2xx response ends that run.
+  Only one run executes at a time. Restarting Home Assistant cancels retries.

@@ -67,7 +67,8 @@ class UploadTests(IsolatedAsyncioTestCase):
             self.assertFalse(self.render(self.config[step][0]["value_template"], self.ctx))
 
     def upload_steps(self):
-        return self.config["action"][-1]["then"]
+        actions = self.config["action"][-1]["then"]
+        return actions[1]["repeat"]["sequence"][2:] + [actions[-1]]
 
     async def test_credentials(self):
         self.upload(tempf=("20", "°C"))
@@ -101,3 +102,68 @@ class UploadTests(IsolatedAsyncioTestCase):
             self.assertEqual(ctx["outcome"], expected)
             message = self.upload_steps()[-1]["then"][0]["data"]["message"]
             self.assertNotIn("dummy", self.render(message, ctx))
+
+    async def test_clock_and_cooldown(self):
+        from datetime import timedelta
+        from homeassistant.util.dt import utcnow
+
+        self.inputs["trigger_entities"] = ["sensor.tempf"]
+        self.upload(tempf=("20", "°C"))
+        condition = self.config["condition"][1]["value_template"]
+
+        def due(age, trigger="clock", **options):
+            last = utcnow() - timedelta(seconds=age) if age else None
+            ctx = dict(self.ctx, this={"attributes": {"last_triggered": last}},
+                       trigger={"id": trigger}, **options)
+            return self.render(condition, ctx)
+
+        self.assertFalse(due(0))
+        self.assertTrue(due(0, scheduled_interval=1))
+        self.assertTrue(due(0, "state", min_upload_interval=5))
+        self.assertFalse(due(20, "state", min_upload_interval=5))
+        self.assertFalse(due(20, scheduled_interval=1, min_upload_interval=5))
+        self.assertTrue(due(301, min_upload_interval=5))
+        self.hass.states.async_set("input_datetime.sent", "2025-01-01 00:00:00",
+                                   {"has_date": True, "has_time": True, "timestamp": 1735689600})
+        self.assertTrue(due(20, "state", min_upload_interval=5, success_helper="input_datetime.sent"))
+
+    async def test_retry_policy(self):
+        self.upload(tempf=("20", "°C"))
+        steps = self.config["action"][-1]["then"]
+        retry = steps[1]["repeat"]
+        for code in [0, 408, 500, 503, 200, 401, 403, 429]:
+            ctx = {"status": code, "repeat": {"index": 1}, "retries": 3}
+            self.assertEqual(self.render(retry["until"], ctx), code in [200, 401, 403, 429])
+            ctx["repeat"]["index"] = 4
+            self.assertTrue(self.render(retry["until"], ctx))
+        delay = retry["sequence"][0]["then"][0]["delay"]["seconds"]
+        self.assertEqual([self.render(delay, {"repeat": {"index": i}}) for i in (2, 3, 4)], [5, 10, 20])
+
+    async def test_script_retries_then_logs_final_result(self):
+        from homeassistant.core import Context, SupportsResponse
+        from homeassistant.helpers import config_validation as cv
+        from homeassistant.helpers.script import Script
+
+        calls = []
+        logs = []
+
+        async def send(call):
+            calls.append(call.data["url"])
+            if len(calls) == 1:
+                return {"status": 503, "content": ""}
+            return {"status": 200, "content": {"success": True}}
+
+        async def log(call):
+            logs.append(call.data["message"])
+
+        self.hass.services.async_register("rest_command", "pws_upload", send,
+                                          supports_response=SupportsResponse.OPTIONAL)
+        self.hass.services.async_register("system_log", "write", log)
+        self.inputs.update(retry_count=2)
+        self.upload(tempf=("20", "°C"))
+        actions = self.config["action"]
+        actions[-1]["then"][1]["repeat"]["sequence"][0]["then"][0]["delay"] = 0
+        script = Script(self.hass, cv.SCRIPT_SCHEMA(actions), "test", "automation")
+        await script.async_run(self.ctx, Context())
+        self.assertEqual(calls, [calls[0], calls[0]])
+        self.assertEqual(logs, ["PWSWeather upload accepted (200)."])
