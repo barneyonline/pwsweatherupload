@@ -1,5 +1,10 @@
 # PWS Weather Upload Blueprint
-Upload weather data from Home Assistant to a PWS Weather station
+Send observations from Home Assistant to a PWSWeather station.
+
+Requires Home Assistant 2024.6.0 or later for [input sections](https://www.home-assistant.io/docs/blueprint/schema/).
+Reimport the blueprint at the same path and reload automations to update.
+Existing input IDs, defaults and the REST command URL contract are preserved.
+For older installations, keep the [previous ungrouped blueprint](https://github.com/barneyonline/pwsweatherupload/blob/b3c39a3/pws_weather_upload.yaml).
 
 ## Setup
 1. Add the following lines to your Home Assistant `configuration.yaml`. This
@@ -21,13 +26,38 @@ rest_command:
   <a href="https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fbarneyonline%2Fpwsweatherupload%2Fblob%2Fmain%2Fpws_weather_upload.yaml" target="_blank" rel="noreferrer noopener"><img src="https://my.home-assistant.io/badges/blueprint_import.svg" alt="Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled." /></a>
 
 5. Enter your Station ID and API Key, then any weather values to share.
-6. Ensure you select an entity to trigger data uploads (e.g. a temperature sensor).
+6. Choose a trigger entity, a periodic interval, or both.
 7. Optionally set a **Minimum Upload Interval** if you want to throttle how
    often data is sent to PWSWeather.
 8. Choose any extra sensors you wish to include such as **Monthly** or
    **Yearly Rainfall** and set a **Weather Condition** string if desired.
 9. Override the **Software Type** if you want a custom value.
 10. Save Automation.
+
+## Choosing sensors
+
+Select at least one measurement. A bad reading is omitted independently and
+an observation with no readings is skipped. Zero is valid for calm wind, dry
+rain gauges, humidity and UV. Sensors with no unit are assumed to use the
+PWSWeather units below. Check the unit shown in Developer Tools before use.
+
+| Measurement | Accepted units or format | Sent as |
+| --- | --- | --- |
+| Temperature and dew point | °C, °F, K | °F |
+| Pressure | hPa, Pa, kPa, bar, mbar, mmHg, inHg | inHg |
+| Wind speed and gust | km/h, m/s, kn, ft/s, mph | mph |
+| Wind direction | Numeric degrees from 0 to 360 | degrees |
+| Humidity | 0–100% | % |
+| Hourly, daily, monthly and yearly rain | mm, cm, in (totals, not rates) | in |
+| Solar radiation | W/m², W/m2, kW/m² | W/m² |
+| UV | Numeric index | index |
+
+A dedicated dew point sensor takes precedence. **Calculate Dew Point** uses
+temperature and positive humidity when that sensor is absent or invalid.
+The optional condition sensor expects uppercase METAR codes such as `-RA`,
+`+SN` or `SKC`. Use a template sensor to translate ordinary forecast labels.
+The fixed weather condition is used when no usable code is available.
+Add these sensors to **Trigger Entities** if their changes should send uploads.
 
 ## Credentials and upload results
 
@@ -89,10 +119,6 @@ PWSWeather API. Use it as a reference when deciding which sensors to include.
 without Home Assistant. Replace the placeholder Station ID and API key in the
 script before running.
 
-## Credits
-* [David Defreest House](https://github.com/OurColonial) for sharing PWS Weather API spec in the [WeatherLink-to-PWSweather](https://github.com/OurColonial/WeatherLink-to-PWSweather) script
-* [Dirk van Donkelaar](https://community.home-assistant.io/u/dvandonkelaar/summary) for providing baseline blueprint structure as part of the [WUnderground data uploader blueprint](https://community.home-assistant.io/t/wunderground-data-uploader/330332)
-
 ## Upload timing
 
 - **Trigger Entities** still sends on changes. For scheduled-only uploads, leave
@@ -111,3 +137,7 @@ script before running.
   HTTP 408 or 5xx. A timeout can mean the server already received the upload.
   A 401, 403, 429 or application rejection in a 2xx response ends that run.
   Only one run executes at a time. Restarting Home Assistant cancels retries.
+
+## Credits
+* [David Defreest House](https://github.com/OurColonial) for sharing PWS Weather API spec in the [WeatherLink-to-PWSweather](https://github.com/OurColonial/WeatherLink-to-PWSweather) script
+* [Dirk van Donkelaar](https://community.home-assistant.io/u/dvandonkelaar/summary) for providing baseline blueprint structure as part of the [WUnderground data uploader blueprint](https://community.home-assistant.io/t/wunderground-data-uploader/330332)

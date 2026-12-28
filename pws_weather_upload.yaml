@@ -1,193 +1,225 @@
 blueprint:
   name: PWS Weather Upload
-  description: >
-    Upload weather data from Home Assistant to PWSWeather API.
-    Refer to `PWSweather-API_string_2020.txt` for a list of API parameters
-    supported by PWSWeather.
-
-    As a pre-requisite, add the following to your configuration.yaml:
-    rest_command:
-      pws_upload:
-        url: "{{ url }}"
-        method: POST
-
+  author: barneyonline
+  source_url: https://github.com/barneyonline/pwsweatherupload/blob/main/pws_weather_upload.yaml
+  homeassistant:
+    min_version: 2024.6.0
   domain: automation
+  description: |
+    Send observations to PWSWeather. Choose at least one measurement and
+    a trigger sensor or periodic interval. See the [setup guide](https://github.com/barneyonline/pwsweatherupload#setup)
+    for the required REST command and credential options.
   input:
-    ID:
-      name: Station ID
-      description: Required unless the REST command supplies credentials.
-      selector:
-        text: {}
-      default: ''
-    PASSWORD:
-      name: API Key
-      description: Required unless the REST command supplies credentials. Masking only hides the display.
-      selector:
-        text:
-          type: password
-      default: ''
-    external_credentials:
-      name: Supply credentials in the REST command
-      description: Leave both credentials blank and configure a dedicated REST command accepting observations as described in the README.
-      selector:
-        boolean: {}
-      default: false
-    tempf_entity:
-      name: Temperature Sensor
-      selector:
-        entity:
-          domain: sensor
-          device_class: temperature
-      default: ''
-    humidity_entity:
-      name: Humidity Sensor
-      selector:
-        entity:
-          domain: sensor
-          device_class: humidity
-      default: ''
-    baromin_entity:
-      name: Barometric Pressure Sensor
-      selector:
-        entity:
-          domain: sensor
-          device_class: [pressure, atmospheric_pressure]
-      default: ''
-    winddir_entity:
-      name: Wind Direction/Angle (in Degrees)
-      selector:
-        entity:
-          domain: sensor
-      default: ''
-    windspeedmph_entity:
-      name: Wind Speed Sensor
-      selector:
-        entity:
-          domain: sensor
-          device_class: wind_speed
-      default: ''
-    windgustmph_entity:
-      name: Wind Gust Sensor
-      selector:
-        entity:
-          domain: sensor
-          device_class: wind_speed
-      default: ''
-    rainin_entity:
-      name: Hourly Rainfall (in millimeters or inches)
-      selector:
-        entity:
-          domain: sensor
-          device_class: precipitation
-      default: ''
-    dailyrainin_entity:
-      name: Daily Rainfall (in millimeters or inches)
-      selector:
-        entity:
-          domain: sensor
-          device_class: precipitation
-      default: ''
-    monthrainin_entity:
-      name: Monthly Rainfall (in millimeters or inches)
-      selector:
-        entity:
-          domain: sensor
-          device_class: precipitation
-      default: ''
-    yearrainin_entity:
-      name: Yearly Rainfall (in millimeters or inches)
-      selector:
-        entity:
-          domain: sensor
-          device_class: precipitation
-      default: ''
-    weather_condition:
-      name: Weather Condition (e.g. -RA, +SN, SKC)
-      selector:
-        text: {}
-      default: ''
-    softwaretype:
-      name: Software Type
-      description: Sent as the `softwaretype` parameter.
-      selector:
-        text: {}
-      default: HomeAssistant
-    solarradiation_entity:
-      name: Solar Radiation Sensor (in W/m2)
-      selector:
-        entity:
-          domain: sensor
-      default: ''
-    UV_entity:
-      name: UV Index Sensor
-      selector:
-        entity:
-          domain: sensor
-      default: ''
-    calculate_dewpt:
-      name: Calculate Dew Point
-      description: Calculate dew point if temperature and humidity sensors are available.
-      selector:
-        boolean: {}
-      default: true
-    trigger_entities:
-      name: Trigger Entities
-      description: Entities to trigger the automation upon state changes (e.g., temperature, humidity)
-      selector:
-        entity:
-          multiple: true
-          filter:
-            domain: sensor
-      default: []
-    rest_command_service:
-      name: REST Command Service
-      selector:
-        text: {}
-      default: rest_command.pws_upload
-    min_upload_interval:
-      name: Minimum Upload Interval (minutes)
-      description: >
-        Minimum number of minutes between uploads. Set to 0 to disable
-        throttling.
-      selector:
-        number:
-          min: 0
-          max: 60
-          mode: box
-          unit_of_measurement: minutes
-      default: 0
-    scheduled_interval:
-      name: Periodic upload interval (minutes)
-      description: Upload on a UTC schedule even without changes. Zero disables scheduled uploads.
-      selector:
-        number:
-          min: 0
-          max: 1440
-          mode: box
-          unit_of_measurement: minutes
-      default: 0
-    retry_count:
-      name: Additional attempts
-      description: Retry missing responses, HTTP 408 and server errors after 5, 10 and 20 seconds.
-      selector:
-        number:
-          min: 0
-          max: 3
-          mode: box
-      default: 0
-    success_helper:
-      name: Last successful upload (optional)
-      description: Select a dedicated date and time helper to throttle from successful responses instead of attempts.
-      selector:
-        entity:
-          domain: input_datetime
-      default: ''
-    enable_logging:
-      name: Enable Logging
-      description: Log status only. Home Assistant may separately log REST URLs or bodies.
-      selector:
-        boolean: {}
-      default: true
+    station:
+      name: Station and credentials
+      input:
+        ID:
+          name: Station ID
+          description: Required unless the REST command supplies credentials.
+          selector:
+            text: {}
+          default: ''
+        PASSWORD:
+          name: API Key
+          description: Required unless the REST command supplies credentials. Masking only hides the display.
+          selector:
+            text:
+              type: password
+          default: ''
+        external_credentials:
+          name: Supply credentials in the REST command
+          description: Leave both credentials blank and configure a dedicated REST command accepting observations as described in the README.
+          selector:
+            boolean: {}
+          default: false
+        rest_command_service:
+          name: REST Command Service
+          selector:
+            text: {}
+          default: rest_command.pws_upload
+    sensors:
+      name: Weather sensors
+      input:
+        tempf_entity:
+          name: Temperature Sensor
+          selector:
+            entity:
+              domain: sensor
+              device_class: temperature
+          default: ''
+        humidity_entity:
+          name: Humidity Sensor
+          selector:
+            entity:
+              domain: sensor
+              device_class: humidity
+          default: ''
+        baromin_entity:
+          name: Barometric Pressure Sensor
+          selector:
+            entity:
+              domain: sensor
+              device_class: [pressure, atmospheric_pressure]
+          default: ''
+        dewptf_entity:
+          name: Dew point sensor
+          description: Use this reading first. If unavailable, fall back to calculation when enabled.
+          selector:
+            entity:
+              filter:
+                domain: sensor
+                device_class: temperature
+          default: ''
+        calculate_dewpt:
+          name: Calculate Dew Point
+          description: Calculate dew point if temperature and humidity sensors are available.
+          selector:
+            boolean: {}
+          default: true
+        winddir_entity:
+          name: Wind Direction/Angle (in Degrees)
+          selector:
+            entity:
+              domain: sensor
+          default: ''
+        windspeedmph_entity:
+          name: Wind Speed Sensor
+          selector:
+            entity:
+              domain: sensor
+              device_class: wind_speed
+          default: ''
+        windgustmph_entity:
+          name: Wind Gust Sensor
+          selector:
+            entity:
+              domain: sensor
+              device_class: wind_speed
+          default: ''
+        solarradiation_entity:
+          name: Solar Radiation Sensor (in W/m2)
+          selector:
+            entity:
+              domain: sensor
+          default: ''
+        UV_entity:
+          name: UV Index Sensor
+          selector:
+            entity:
+              domain: sensor
+          default: ''
+        weather_entity:
+          name: METAR condition sensor
+          description: Supply METAR codes such as -RA or SKC. The fixed condition below is the fallback.
+          selector:
+            entity:
+              filter:
+                domain: sensor
+          default: ''
+        weather_condition:
+          name: Weather Condition (e.g. -RA, +SN, SKC)
+          selector:
+            text: {}
+          default: ''
+    rainfall:
+      name: Rainfall totals
+      collapsed: true
+      input:
+        rainin_entity:
+          name: Hourly Rainfall (in millimeters or inches)
+          selector:
+            entity:
+              domain: sensor
+              device_class: precipitation
+          default: ''
+        dailyrainin_entity:
+          name: Daily Rainfall (in millimeters or inches)
+          selector:
+            entity:
+              domain: sensor
+              device_class: precipitation
+          default: ''
+        monthrainin_entity:
+          name: Monthly Rainfall (in millimeters or inches)
+          selector:
+            entity:
+              domain: sensor
+              device_class: precipitation
+          default: ''
+        yearrainin_entity:
+          name: Yearly Rainfall (in millimeters or inches)
+          selector:
+            entity:
+              domain: sensor
+              device_class: precipitation
+          default: ''
+    timing:
+      name: Upload settings
+      input:
+        trigger_entities:
+          name: Trigger Entities
+          description: Entities to trigger the automation upon state changes (e.g., temperature, humidity)
+          selector:
+            entity:
+              multiple: true
+              filter:
+                domain: sensor
+          default: []
+        scheduled_interval:
+          name: Periodic upload interval (minutes)
+          description: Upload on a UTC schedule even without changes. Zero disables scheduled uploads.
+          selector:
+            number:
+              min: 0
+              max: 1440
+              mode: box
+              unit_of_measurement: minutes
+          default: 0
+        min_upload_interval:
+          name: Minimum Upload Interval (minutes)
+          description: >
+            Minimum number of minutes between uploads. Set to 0 to disable
+            throttling.
+          selector:
+            number:
+              min: 0
+              max: 60
+              mode: box
+              unit_of_measurement: minutes
+          default: 0
+        success_helper:
+          name: Last successful upload (optional)
+          description: Select a dedicated date and time helper to throttle from successful responses instead of attempts.
+          selector:
+            entity:
+              domain: input_datetime
+          default: ''
+        retry_count:
+          name: Additional attempts
+          description: Retry missing responses, HTTP 408 and server errors after 5, 10 and 20 seconds.
+          selector:
+            number:
+              min: 0
+              max: 3
+              mode: box
+          default: 0
+    diagnostics:
+      name: Diagnostics and software
+      collapsed: true
+      input:
+        enable_logging:
+          name: Enable Logging
+          description: Log status only. Home Assistant may separately log REST URLs or bodies.
+          selector:
+            boolean: {}
+          default: true
+
+        softwaretype:
+          name: Software Type
+          description: Sent as the `softwaretype` parameter.
+          selector:
+            text: {}
+          default: HomeAssistant
 
 trace:
   stored_traces: 0
@@ -208,6 +240,8 @@ variables:
   external_credentials: !input external_credentials
   baromin_entity: !input baromin_entity
   tempf_entity: !input tempf_entity
+  dewptf_entity: !input dewptf_entity
+  weather_entity: !input weather_entity
   humidity_entity: !input humidity_entity
   winddir_entity: !input winddir_entity
   windspeedmph_entity: !input windspeedmph_entity
@@ -229,6 +263,7 @@ variables:
   watched: !input trigger_entities
   # A missing unit retains the legacy assumption of PWS-native units.
   readings: >
+    {% set temperature = {'°F': 1, '°C': 1.8, 'K': 1.8} %}
     {% set wind = {'mph': 1, 'km/h': 1/1.609344, 'm/s': 3600/1609.344,
                    'kn': 1852/1609.344, 'ft/s': 3600/5280} %}
     {% set rain = {'in': 1, 'mm': 1/25.4, 'cm': 1/2.54} %}
@@ -238,7 +273,8 @@ variables:
     {% set result = namespace(values={}) %}
     {% for key, entity, factors, low, high, digits in [
       ('baromin', baromin_entity, pressure, 0.01, 35, 3),
-      ('tempf', tempf_entity, {'°F': 1, '°C': 1.8, 'K': 1.8}, -150, 160, 2),
+      ('tempf', tempf_entity, temperature, -150, 160, 2),
+      ('dewptf', dewptf_entity, temperature, -200, 160, 2),
       ('humidity', humidity_entity, {'%': 1}, 0, 100, 2),
       ('winddir', winddir_entity, {'°': 1, 'deg': 1, 'degrees': 1}, 0, 360, 1),
       ('windspeedmph', windspeedmph_entity, wind, 0, 400, 2),
@@ -261,13 +297,17 @@ variables:
         {% endif %}
       {% endif %}
     {% endfor %}
-    {% if calculate_dewpt and 'tempf' in result.values and result.values.get('humidity', 0) > 0 %}
+    {% if 'dewptf' not in result.values and calculate_dewpt and 'tempf' in result.values and result.values.get('humidity', 0) > 0 %}
       {% set c = (result.values.tempf - 32) / 1.8 %}
       {% set alpha = 17.27 * c / (237.7 + c) + log(result.values.humidity / 100) %}
       {% set dew = 237.7 * alpha / (17.27 - alpha) * 1.8 + 32 %}
       {% set result.values = dict(result.values, dewptf=dew | round(2)) %}
     {% endif %}
-    {% if weather_condition | trim | lower not in ['', 'none', 'unknown', 'unavailable'] %}
+    {% set code = states(weather_entity) | trim if weather_entity else '' %}
+    {% if code | regex_match('^[+-]?[A-Z]{2,9}( [+-]?[A-Z]{2,9})*$') and
+          code | lower not in ['unknown', 'none'] %}
+      {% set result.values = dict(result.values, weather=code) %}
+    {% elif weather_condition | trim | lower not in ['', 'none', 'unknown', 'unavailable'] %}
       {% set result.values = dict(result.values, weather=weather_condition | trim) %}
     {% endif %}
     {{ result.values }}

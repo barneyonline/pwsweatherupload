@@ -167,3 +167,16 @@ class UploadTests(IsolatedAsyncioTestCase):
         await script.async_run(self.ctx, Context())
         self.assertEqual(calls, [calls[0], calls[0]])
         self.assertEqual(logs, ["PWSWeather upload accepted (200)."])
+
+    async def test_optional_sensors(self):
+        self.inputs["weather_condition"] = "SKC"
+        common = {"tempf": ("20", "°C"), "humidity": ("50", "%")}
+        params = self.upload(dewptf=("10", "°C"), weather=("+SN", None), **common)
+        self.assertEqual(params["dewptf"], ["50.0"])
+        self.assertEqual(params["weather"], ["+SN"])
+        params = self.upload(dewptf=("unknown", "°F"), weather=("unavailable", None), **common)
+        self.assertEqual(params["dewptf"], ["48.66"])
+        self.assertEqual(params["weather"], ["SKC"])
+        self.inputs["calculate_dewpt"] = False
+        self.assertNotIn("dewptf", self.upload(**common))
+        self.assertEqual(self.upload(dewptf=("45", "°F"))["dewptf"], ["45.0"])
