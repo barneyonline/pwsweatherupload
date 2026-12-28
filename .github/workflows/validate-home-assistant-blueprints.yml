@@ -13,6 +13,9 @@ on:
       - "pws_weather_upload.yaml"
       - "blueprints/**/*.ya?ml"
 
+permissions:
+  contents: read
+
 jobs:
   blueprint-check:
     runs-on: ubuntu-latest
