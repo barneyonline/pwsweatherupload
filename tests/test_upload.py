@@ -65,3 +65,39 @@ class UploadTests(IsolatedAsyncioTestCase):
         self.upload(tempf=("unknown", "°C"))
         for step in ("condition", "action"):
             self.assertFalse(self.render(self.config[step][0]["value_template"], self.ctx))
+
+    def upload_steps(self):
+        return self.config["action"][-1]["then"]
+
+    async def test_credentials(self):
+        self.upload(tempf=("20", "°C"))
+        command = self.upload_steps()[0]
+        data = self.render(command["data"], self.ctx)
+        self.assertEqual(data, {"url": "https://pwsupdate.pwsweather.com/api/v1/submitwx?" + self.ctx["payload"]})
+        self.inputs.update(ID=" ", PASSWORD="")
+        self.upload(tempf=("20", "°C"))
+        self.assertFalse(self.render(self.config["action"][-1]["if"], self.ctx))
+        self.inputs.update(external_credentials=True)
+        params = self.upload(tempf=("20", "°C"))
+        self.assertTrue(self.render(self.config["action"][-1]["if"], self.ctx))
+        self.assertNotIn("PASSWORD", params)
+        self.assertNotIn("ID", params)
+        self.assertEqual(self.render(command["data"], self.ctx), {"observations": self.ctx["payload"]})
+
+    async def test_responses(self):
+        self.upload(tempf=("20", "°C"))
+        for code, body, expected in [
+            (200, {"success": True}, "accepted"),
+            (200, {"success": False, "error": "dummy&+"}, "rejected"),
+            (200, "invalid credentials", "rejected"),
+            (200, "OK", "accepted"),
+            (200, "other", "unconfirmed"),
+            (401, "failure", "HTTP error"),
+            (503, {}, "HTTP error"),
+        ]:
+            ctx = dict(self.ctx, resp={"status": code, "content": body})
+            for name, expr in self.upload_steps()[1]["variables"].items():
+                ctx[name] = self.render(expr, ctx)
+            self.assertEqual(ctx["outcome"], expected)
+            message = self.upload_steps()[-1]["then"][0]["data"]["message"]
+            self.assertNotIn("dummy", self.render(message, ctx))
