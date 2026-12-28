@@ -33,8 +33,9 @@ jobs:
       - name: Install Home Assistant Core
         run: |
           python --version
-          pip install --upgrade pip
-          pip install "homeassistant==2025.6.0"
+          pip install uv
+          # This Core release uses aiodns with the pycares 4 API.
+          uv pip install --system "homeassistant==2025.6.0" "pycares<5"
           python - <<'PY'
           from importlib.metadata import version
           import sys
