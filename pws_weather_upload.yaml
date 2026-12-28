@@ -44,7 +44,7 @@ blueprint:
       selector:
         entity:
           domain: sensor
-          device_class: pressure
+          device_class: [pressure, atmospheric_pressure]
       default: ''
     winddir_entity:
       name: Wind Direction/Angle (in Degrees)
@@ -184,211 +184,64 @@ variables:
   calculate_dewpt: !input calculate_dewpt
   enable_logging: !input enable_logging
   min_upload_interval: !input min_upload_interval
-  invalid_states:
-    - ''
-    - none
-    - unknown
-    - unavailable
-
-  baromin: >
-    {% set state = states(baromin_entity) %}
-    {% if baromin_entity != '' and state | lower not in invalid_states %}
-      {% set unit = state_attr(baromin_entity, 'unit_of_measurement') %}
-      {% if unit == 'hPa' %}
-        {{ (state | float) / 33.8639 }}
-      {% else %}
-        {{ state | float }}
-      {% endif %}
-    {% else %}
-      none
-    {% endif %}
-
-  tempf: >
-    {% set state = states(tempf_entity) %}
-    {% if tempf_entity != '' and state | lower not in invalid_states %}
-      {% set unit = state_attr(tempf_entity, 'unit_of_measurement') %}
-      {% if unit == '°C' %}
-        {{ (state | float) * 1.8 + 32 }}
-      {% else %}
-        {{ state | float }}
-      {% endif %}
-    {% else %}
-      none
-    {% endif %}
-
-  humidity: >
-    {% set state = states(humidity_entity) %}
-    {% if humidity_entity != '' and state | lower not in invalid_states %}
-      {{ state | float }}
-    {% else %}
-      none
-    {% endif %}
-
-  winddir: >
-    {% set state = states(winddir_entity) %}
-    {% if winddir_entity != '' and state | lower not in invalid_states %}
-      {{ state | float }}
-    {% else %}
-      none
-    {% endif %}
-
-  windspeedmph: >
-    {% set state = states(windspeedmph_entity) %}
-    {% if windspeedmph_entity != '' and state | lower not in invalid_states %}
-      {% set unit = state_attr(windspeedmph_entity, 'unit_of_measurement') %}
-      {% if unit == 'km/h' %}
-        {{ (state | float) * 0.621371 }}
-      {% elif unit == 'm/s' %}
-        {{ (state | float) * 2.23694 }}
-      {% else %}
-        {{ state | float }}
-      {% endif %}
-    {% else %}
-      none
-    {% endif %}
-
-  windgustmph: >
-    {% set state = states(windgustmph_entity) %}
-    {% if windgustmph_entity != '' and state | lower not in invalid_states %}
-      {% set unit = state_attr(windgustmph_entity, 'unit_of_measurement') %}
-      {% if unit == 'km/h' %}
-        {{ (state | float) * 0.621371 }}
-      {% elif unit == 'm/s' %}
-        {{ (state | float) * 2.23694 }}
-      {% else %}
-        {{ state | float }}
-      {% endif %}
-    {% else %}
-      none
-    {% endif %}
-
-  rainin: >
-    {% set state = states(rainin_entity) %}
-    {% if rainin_entity != '' and state | lower not in invalid_states %}
-      {% set unit = state_attr(rainin_entity, 'unit_of_measurement') %}
-      {% if unit == 'mm' %}
-        {{ (state | float) * 0.0393701 }}
-      {% else %}
-        {{ state | float }}
-      {% endif %}
-    {% else %}
-      none
-    {% endif %}
-
-  dailyrainin: >
-    {% set state = states(dailyrainin_entity) %}
-    {% if dailyrainin_entity != '' and state | lower not in invalid_states %}
-      {% set unit = state_attr(dailyrainin_entity, 'unit_of_measurement') %}
-      {% if unit == 'mm' %}
-        {{ (state | float) * 0.0393701 }}
-      {% else %}
-        {{ state | float }}
-      {% endif %}
-    {% else %}
-      none
-    {% endif %}
-
-  monthrainin: >
-    {% set state = states(monthrainin_entity) %}
-    {% if monthrainin_entity != '' and state | lower not in invalid_states %}
-      {% set unit = state_attr(monthrainin_entity, 'unit_of_measurement') %}
-      {% if unit == 'mm' %}
-        {{ (state | float) * 0.0393701 }}
-      {% else %}
-        {{ state | float }}
-      {% endif %}
-    {% else %}
-      none
-    {% endif %}
-
-  yearrainin: >
-    {% set state = states(yearrainin_entity) %}
-    {% if yearrainin_entity != '' and state | lower not in invalid_states %}
-      {% set unit = state_attr(yearrainin_entity, 'unit_of_measurement') %}
-      {% if unit == 'mm' %}
-        {{ (state | float) * 0.0393701 }}
-      {% else %}
-        {{ state | float }}
-      {% endif %}
-    {% else %}
-      none
-    {% endif %}
-
-  solarradiation: >
-    {% set state = states(solarradiation_entity) %}
-    {% if solarradiation_entity != '' and state | lower not in invalid_states %}
-      {{ state | float }}
-    {% else %}
-      none
-    {% endif %}
-
-  UV: >
-    {% set state = states(UV_entity) %}
-    {% if UV_entity != '' and state | lower not in invalid_states %}
-      {{ state | float }}
-    {% else %}
-      none
-    {% endif %}
-
-  weather: >
-    {% if weather_condition != '' %}
-      {{ weather_condition }}
-    {% else %}
-      none
-    {% endif %}
-
-  dewptf: >
-    {% if calculate_dewpt and tempf != 'none' and humidity != 'none' and (humidity | float) > 0 %}
-      {% set T = tempf | float %}
-      {% set RH = humidity | float %}
-      {# Convert F to C for dew point calculation #}
-      {% set T_C = (T - 32) / 1.8 %}
-      {% set A = 17.27 %}
-      {% set B = 237.7 %}
-      {# Calculate alpha using the natural logarithm of RH/100 #}
-      {% set alpha = (A * T_C / (B + T_C)) + log(RH/100) %}
-      {% set dewpt_C = (B * alpha) / (A - alpha) %}
-      {% set dewpt_F = (dewpt_C * 1.8) + 32 %}
-      {{ dewpt_F }}
-    {% else %}
-      none
-    {% endif %}
-
-  payload: >
-    {% set data = namespace(sensors=[]) %}
-    {% for i in [
-          ['ID', station_id],
-          ['PASSWORD', station_key],
-          ['dateutc', utcnow().strftime('%Y-%m-%d %H:%M:%S')],
-          ['tempf', tempf],
-          ['humidity', humidity],
-          ['winddir', winddir],
-          ['windspeedmph', windspeedmph],
-          ['windgustmph', windgustmph],
-          ['baromin', baromin],
-          ['dewptf', dewptf],
-          ['rainin', rainin],
-          ['dailyrainin', dailyrainin],
-          ['monthrainin', monthrainin],
-          ['yearrainin', yearrainin],
-          ['solarradiation', solarradiation],
-          ['UV', UV],
-          ['weather', weather],
-          ['softwaretype', softwaretype],
-          ['action', 'updateraw']
-        ] %}
-      {% if i[1] != 'none' and i[1] != '' %}
-        {% if i[0] == 'dateutc' %}
-          {% set val = i[1] | replace(' ', '%20') %}
-          {% set data.sensors = data.sensors + ['{}={}'.format(i[0] | urlencode, val)] %}
-        {% else %}
-          {% set data.sensors = data.sensors + ['{}={}'.format(i[0] | urlencode, i[1] | urlencode)] %}
+  # A missing unit retains the legacy assumption of PWS-native units.
+  readings: >
+    {% set wind = {'mph': 1, 'km/h': 1/1.609344, 'm/s': 3600/1609.344,
+                   'kn': 1852/1609.344, 'ft/s': 3600/5280} %}
+    {% set rain = {'in': 1, 'mm': 1/25.4, 'cm': 1/2.54} %}
+    {% set pressure = {'inHg': 1, 'hPa': 1/33.86389, 'mbar': 1/33.86389,
+                       'Pa': 1/3386.389, 'kPa': 1/3.386389, 'bar': 1000/33.86389,
+                       'mmHg': 1/25.4} %}
+    {% set result = namespace(values={}) %}
+    {% for key, entity, factors, low, high, digits in [
+      ('baromin', baromin_entity, pressure, 0.01, 35, 3),
+      ('tempf', tempf_entity, {'°F': 1, '°C': 1.8, 'K': 1.8}, -150, 160, 2),
+      ('humidity', humidity_entity, {'%': 1}, 0, 100, 2),
+      ('winddir', winddir_entity, {'°': 1, 'deg': 1, 'degrees': 1}, 0, 360, 1),
+      ('windspeedmph', windspeedmph_entity, wind, 0, 400, 2),
+      ('windgustmph', windgustmph_entity, wind, 0, 400, 2),
+      ('rainin', rainin_entity, rain, 0, 100, 3),
+      ('dailyrainin', dailyrainin_entity, rain, 0, 200, 3),
+      ('monthrainin', monthrainin_entity, rain, 0, 1000, 3),
+      ('yearrainin', yearrainin_entity, rain, 0, 3000, 3),
+      ('solarradiation', solarradiation_entity, {'W/m²': 1, 'W/m2': 1, 'kW/m²': 1000}, 0, 2500, 1),
+      ('UV', UV_entity, {'UV': 1, 'UVI': 1, 'UV index': 1, 'UV Index': 1, 'index': 1}, 0, 50, 2)
+    ] %}
+      {% if entity and is_number(states(entity)) %}
+        {% set unit = state_attr(entity, 'unit_of_measurement') %}
+        {% if not unit or unit in factors %}
+          {% set offset = {'°C': 32, 'K': -459.67}.get(unit, 0) %}
+          {% set value = states(entity) | float * factors.get(unit, 1) + offset %}
+          {% if low <= value <= high %}
+            {% set result.values = dict(result.values, **{key: value | round(digits)}) %}
+          {% endif %}
         {% endif %}
       {% endif %}
     {% endfor %}
-    {{ data.sensors | join('&') }}
+    {% if calculate_dewpt and 'tempf' in result.values and result.values.get('humidity', 0) > 0 %}
+      {% set c = (result.values.tempf - 32) / 1.8 %}
+      {% set alpha = 17.27 * c / (237.7 + c) + log(result.values.humidity / 100) %}
+      {% set dew = 237.7 * alpha / (17.27 - alpha) * 1.8 + 32 %}
+      {% set result.values = dict(result.values, dewptf=dew | round(2)) %}
+    {% endif %}
+    {% if weather_condition | trim | lower not in ['', 'none', 'unknown', 'unavailable'] %}
+      {% set result.values = dict(result.values, weather=weather_condition | trim) %}
+    {% endif %}
+    {{ result.values }}
+
+  payload: >
+    {% set data = namespace(fields=[]) %}
+    {% for key, value in [('ID', station_id), ('PASSWORD', station_key),
+          ('dateutc', utcnow().strftime('%Y-%m-%d %H:%M:%S'))]
+          + readings.items() | list
+          + [('softwaretype', softwaretype | trim or 'HomeAssistant'), ('action', 'updateraw')] %}
+      {% set data.fields = data.fields + [key ~ '=' ~ (value | string | urlencode)] %}
+    {% endfor %}
+    {{ data.fields | join('&') }}
 
 condition:
+  - condition: template
+    value_template: "{{ readings | count > 0 }}"
   - condition: template
     value_template: >
       {% if min_upload_interval | int == 0 %}
@@ -403,6 +256,8 @@ condition:
       {% endif %}
 
 action:
+  - condition: template
+    value_template: "{{ readings | count > 0 }}"
   - alias: "Check credentials and send data"
     if: >
       {{ station_id != '' and station_key != '' }}
