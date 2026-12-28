@@ -29,8 +29,58 @@ rest_command:
 9. Override the **Software Type** if you want a custom value.
 10. Save Automation.
 
-When logging is enabled, the blueprint records the HTTP status code returned
-by the PWSWeather API so you can confirm successful uploads.
+## Credentials and upload results
+
+Existing automations keep using the URL setup above. The masked API key field
+only hides the display. The key still appears in saved automation configuration
+and request URLs. This blueprint disables stored automation traces by default.
+Protect backups and redact diagnostic logs before sharing them. Home Assistant's
+REST command integration can log URLs and payloads during errors or debugging,
+even with blueprint logging disabled.
+
+To keep credentials outside the automation, define a separate command in
+`configuration.yaml` under your existing `rest_command` section.
+
+```yaml
+rest_command:
+  pws_station:
+    url: !secret pws_station_url
+    method: POST
+```
+
+In `secrets.yaml`, replace the placeholders with URL-encoded credentials.
+Keep the observations expression intact.
+
+```yaml
+pws_station_url: "https://pwsupdate.pwsweather.com/api/v1/submitwx?ID=STATION&PASSWORD=KEY&{{ observations }}"
+```
+
+Restart Home Assistant, select `rest_command.pws_station`, enable **Supply
+credentials in the REST command** and clear both credential fields. The
+blueprint now passes only observation data. Use a separate command per station.
+
+To keep credentials out of the URL as well, the repository's Python sample
+uses a form POST. Confirm support with your station before relying on this
+alternative. Replace the command above with the following configuration.
+
+```yaml
+rest_command:
+  pws_station:
+    url: "https://pwsupdate.pwsweather.com/api/v1/submitwx"
+    method: POST
+    content_type: application/x-www-form-urlencoded
+    payload: !secret pws_station_form
+```
+
+Use this entry in `secrets.yaml` with URL-encoded credentials.
+
+```yaml
+pws_station_form: "ID=STATION&PASSWORD=KEY&{{ observations }}"
+```
+
+Blueprint logging reports the HTTP status and outcome without the response body
+or credentials. A successful HTTP status with an unfamiliar response is marked
+`unconfirmed`. Check the station dashboard for receipt.
 
 The file `PWSweather-API_string_2020.txt` lists all parameters supported by the
 PWSWeather API. Use it as a reference when deciding which sensors to include.
