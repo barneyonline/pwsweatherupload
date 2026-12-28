@@ -5,12 +5,14 @@ on:
   pull_request:
     paths:
       - "pws_weather_upload.yaml"
+      - "tests/**"
       - "blueprints/**/*.ya?ml"
   push:
     branches:
       - main
     paths:
       - "pws_weather_upload.yaml"
+      - "tests/**"
       - "blueprints/**/*.ya?ml"
 
 permissions:
@@ -73,3 +75,6 @@ jobs:
           FILES: ${{ steps.files.outputs.files }}
         run: |
           python scripts/ha_blueprint_validate.py ${FILES:-pws_weather_upload.yaml blueprints/**/*.yaml blueprints/**/*.yml}
+
+      - name: Test upload templates
+        run: python -m unittest discover -s tests
