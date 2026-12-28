@@ -156,6 +156,32 @@ blueprint:
           mode: box
           unit_of_measurement: minutes
       default: 0
+    scheduled_interval:
+      name: Periodic upload interval (minutes)
+      description: Upload on a UTC schedule even without changes. Zero disables scheduled uploads.
+      selector:
+        number:
+          min: 0
+          max: 1440
+          mode: box
+          unit_of_measurement: minutes
+      default: 0
+    retry_count:
+      name: Additional attempts
+      description: Retry missing responses, HTTP 408 and server errors after 5, 10 and 20 seconds.
+      selector:
+        number:
+          min: 0
+          max: 3
+          mode: box
+      default: 0
+    success_helper:
+      name: Last successful upload (optional)
+      description: Select a dedicated date and time helper to throttle from successful responses instead of attempts.
+      selector:
+        entity:
+          domain: input_datetime
+      default: ''
     enable_logging:
       name: Enable Logging
       description: Log status only. Home Assistant may separately log REST URLs or bodies.
@@ -172,6 +198,9 @@ max_exceeded: silent
 trigger:
   - platform: state
     entity_id: !input trigger_entities
+  - platform: time_pattern
+    minutes: "/1"
+    id: clock
 
 variables:
   station_id: !input ID
@@ -194,6 +223,10 @@ variables:
   calculate_dewpt: !input calculate_dewpt
   enable_logging: !input enable_logging
   min_upload_interval: !input min_upload_interval
+  scheduled_interval: !input scheduled_interval
+  retry_count: !input retry_count
+  success_helper: !input success_helper
+  watched: !input trigger_entities
   # A missing unit retains the legacy assumption of PWS-native units.
   readings: >
     {% set wind = {'mph': 1, 'km/h': 1/1.609344, 'm/s': 3600/1609.344,
@@ -254,16 +287,19 @@ condition:
     value_template: "{{ readings | count > 0 }}"
   - condition: template
     value_template: >
-      {% if min_upload_interval | int == 0 %}
-        true
-      {% else %}
-        {% set last = state_attr(this.entity_id, 'last_triggered') %}
-        {% if last %}
-          {{ (as_timestamp(now()) - as_timestamp(last)) > (min_upload_interval | int * 60) }}
-        {% else %}
-          true
-        {% endif %}
-      {% endif %}
+      {% set clock = trigger is defined and trigger.id | default('') == 'clock' %}
+      {% set period = scheduled_interval | int %}
+      {% set minimum = min_upload_interval | int * 60 %}
+      {% set stamp = as_timestamp(now()) %}
+      {% set last = as_timestamp(this.attributes.get('last_triggered'), 0) %}
+      {% set saved = state_attr(success_helper, 'timestamp') if success_helper and
+          state_attr(success_helper, 'has_date') and state_attr(success_helper, 'has_time') else none %}
+      {% set reference = saved if is_number(saved) and saved <= stamp else last %}
+      {% set due = period > 0 and (stamp // 60) % period == 0 %}
+      {% set pending = clock and minimum > 0 and last > 0 and
+          expand(watched) | selectattr('last_updated', 'gt', this.attributes.last_triggered)
+          | list | count > 0 %}
+      {{ (not clock or due or pending) and (minimum == 0 or stamp - reference >= minimum) }}
 
 action:
   - condition: template
@@ -272,41 +308,69 @@ action:
     if: >
       {{ external_credentials or (station_id | trim != '' and station_key | trim != '') }}
     then:
-      - service: !input rest_command_service
-        response_variable: resp
-        data: >
-          {{ {'observations': payload} if external_credentials else
-             {'url': 'https://pwsupdate.pwsweather.com/api/v1/submitwx?' ~ payload} }}
       - variables:
-          status: "{{ resp.status | int(0) if resp is mapping else 0 }}"
-          outcome: >
-            {% set body = resp.content | default('') if resp is mapping else '' %}
-            {% if status < 200 or status >= 300 %}
-              HTTP error
-            {% elif body is mapping %}
-              {% if body.get('error') or body.get('errors')
-                    or body.get('success', true) | string | lower in ['false', '0']
-                    or body.get('status', '') | lower in ['error', 'failed', 'failure'] %}
-                rejected
-              {% elif body.get('success') | string | lower in ['true', '1']
-                     or body.get('status', '') | lower in ['success', 'ok'] %}
-                accepted
-              {% else %}
-                unconfirmed
-              {% endif %}
-            {% elif body | trim | lower in ['success', 'ok'] %}
-              accepted
-            {% elif body | regex_search('(?i)error|fail|invalid|denied|unauthori|reject|incorrect') %}
-              rejected
-            {% else %}
-              unconfirmed
-            {% endif %}
+          status: 0
+          outcome: "no response"
+          resp: null
+          retries: "{{ [3, [0, retry_count | int(0)] | max] | min }}"
+      - repeat:
+          sequence:
+            - if: "{{ repeat.index > 1 }}"
+              then:
+                - delay:
+                    seconds: "{{ 5 * 2 ** (repeat.index - 2) }}"
+            - variables:
+                resp: null
+            - service: !input rest_command_service
+              response_variable: resp
+              continue_on_error: true
+              data: >
+                {{ {'observations': payload} if external_credentials else
+                   {'url': 'https://pwsupdate.pwsweather.com/api/v1/submitwx?' ~ payload} }}
+            - variables:
+                status: "{{ resp.status | int(0) if resp is mapping else 0 }}"
+                outcome: >
+                  {% set body = resp.content | default('') if resp is mapping else '' %}
+                  {% if status == 0 %}
+                    no response
+                  {% elif status < 200 or status >= 300 %}
+                    HTTP error
+                  {% elif body is mapping %}
+                    {% if body.get('error') or body.get('errors')
+                          or body.get('success', true) | string | lower in ['false', '0']
+                          or body.get('status', '') | lower in ['error', 'failed', 'failure'] %}
+                      rejected
+                    {% elif body.get('success') | string | lower in ['true', '1']
+                           or body.get('status', '') | lower in ['success', 'ok'] %}
+                      accepted
+                    {% else %}
+                      unconfirmed
+                    {% endif %}
+                  {% elif body | trim | lower in ['success', 'ok'] %}
+                    accepted
+                  {% elif body | regex_search('(?i)error|fail|invalid|denied|unauthori|reject|incorrect') %}
+                    rejected
+                  {% else %}
+                    unconfirmed
+                  {% endif %}
+          until: >
+            {{ repeat.index > retries or
+               (status not in [0, 408] and not 500 <= status < 600) }}
+      - if: >
+          {{ success_helper != '' and outcome in ['accepted', 'unconfirmed']
+             and state_attr(success_helper, 'has_date') and state_attr(success_helper, 'has_time') }}
+        then:
+          - service: input_datetime.set_datetime
+            target:
+              entity_id: "{{ success_helper }}"
+            data:
+              timestamp: "{{ as_timestamp(now()) | int }}"
       - if: "{{ enable_logging }}"
         then:
           - service: system_log.write
             data:
-              level: "{{ 'warning' if outcome in ['HTTP error', 'rejected'] else 'info' }}"
-              message: "PWSWeather upload {{ outcome }} (HTTP {{ status }})."
+              level: "{{ 'warning' if outcome in ['HTTP error', 'rejected', 'no response'] else 'info' }}"
+              message: "PWSWeather upload {{ outcome }} ({{ status or 'no HTTP status' }})."
     else:
       - service: system_log.write
         data:
